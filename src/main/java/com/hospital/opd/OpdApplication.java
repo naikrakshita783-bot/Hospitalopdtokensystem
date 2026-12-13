@@ -109,7 +109,6 @@ public class OpdApplication {
     }
 }
 
-// ================= ENTITIES =================
 @Entity
 @Table(name = "users")
 class User {
@@ -210,7 +209,6 @@ class AppointmentToken {
     public void setDoctor(Doctor doctor) { this.doctor = doctor; }
 }
 
-// ================= REPOSITORIES =================
 interface UserRepository extends JpaRepository<User, Long> {
     Optional<User> findByEmail(String email);
 }
@@ -222,7 +220,6 @@ interface TokenRepository extends JpaRepository<AppointmentToken, Long> {
     List<AppointmentToken> findByAppointmentDateAndReminderSentFalse(LocalDate date);
 }
 
-// ================= SCHEDULER & NOTIFICATIONS =================
 @Component
 class NotificationService {
     @Autowired(required = false) private JavaMailSender mailSender;
@@ -230,3 +227,8 @@ class NotificationService {
     @Autowired private HospitalSettingRepository settingRepo;
 
     public void sendEmail(String to, String subject, String body) {
+        if (mailSender == null) return;
+        try {
+            SimpleMailMessage msg = new SimpleMailMessage();
+            msg.setTo(to);
+            msg.setSubject(subject);
