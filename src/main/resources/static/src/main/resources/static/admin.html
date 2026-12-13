@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Hospital Admin Panel</title>
+    <style>
+        body { font-family: system-ui, sans-serif; background: #eef2f5; margin: 0; padding: 15px; }
+        .header { display: flex; justify-content: space-between; align-items: center; background: #1b263b; color: white; padding: 15px; border-radius: 10px; }
+        .box { max-width: 800px; margin: 15px auto; background: white; padding: 20px; border-radius: 10px; }
+        input, button { width: 100%; padding: 10px; margin: 6px 0; border-radius: 6px; border: 1px solid #ccc; box-sizing: border-box; }
+        button { background: #1b263b; color: white; border: none; font-weight: bold; }
+        table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 14px; }
+        th, td { border-bottom: 1px solid #ddd; padding: 8px; text-align: left; }
+    </style>
+</head>
+<body>
+<div class="header">
+    <strong>Hospital Admin Control</strong>
+    <a href="/api/logout" style="color:white;">Logout</a>
+</div>
+<div class="box">
+    <h3>Hospital Settings (Admin Only)</h3>
+    <input type="text" id="hName" placeholder="Hospital Name">
+    <input type="text" id="hAddr" placeholder="Address">
+    <input type="text" id="hPhone" placeholder="Phone Number">
+    <input type="text" id="hHours" placeholder="OPD Hours">
+    <button onclick="saveSettings()">Save Settings</button>
+</div>
+<div class="box">
+    <h3>Add Doctor</h3>
+    <input type="text" id="dName" placeholder="Doctor Name (without Dr.)">
+    <input type="text" id="dSpec" placeholder="Specialization">
+    <input type="text" id="dTime" placeholder="Timings (e.g. 10 AM - 2 PM)">
+    <button onclick="addDoc()">Add Doctor</button>
+    <div id="docList"></div>
+</div>
+<div class="box">
+    <h3>All Booked Patient Tokens</h3>
+    <table>
+        <thead><tr><th>#</th><th>Patient</th><th>Mobile</th><th>Doctor</th><th>Date/Time</th></tr></thead>
+        <tbody id="allToks"></tbody>
+    </table>
+</div>
+<script>
+    async function load() {
+        const h = await (await fetch('/api/hospital-info')).json();
+        document.getElementById('hName').value = h.hospitalName || '';
+        document.getElementById('hAddr').value = h.address || '';
+        document.getElementById('hPhone').value = h.contactPhone || '';
+        document.getElementById('hHours').value = h.opdHours || '';
+
+        const docs = await (await fetch('/api/patient/doctors')).json();
+        document.getElementById('docList').innerHTML = docs.map(d =>
+            `<p>Dr. ${d.name} (${d.specialization}) <button style="width:auto;background:#c62828;padding:4px 8px;" onclick="delDoc(${d.id})">Remove</button></p>`
+        ).join('');
+
+        const toks = await (await fetch('/api/admin/tokens')).json();
+        document.getElementById('allToks').innerHTML = toks.map(t =>
+            `<tr><td>#${t.tokenNumber}</td><td>${t.patient.fullName}</td><td>${t.patient.mobile}</td><td>Dr. ${t.doctor.name}</td><td>${t.appointmentDate} ${t.appointmentTime}</td></tr>`
+        ).join('');
+    }
+    async function saveSettings() {
+        await fetch('/api/admin/settings', {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                hospitalName: document.getElementById('hName').value,
+                address: document.getElementById('hAddr').value,
+                contactPhone: document.getElementById('hPhone').value,
+                opdHours: document.getElementById('hHours').value
+            })
+        });
+        alert('Settings Saved!');
+    }
+    async function addDoc() {
+        await fetch('/api/admin/doctors', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                name: document.getElementById('dName').value,
+                specialization: document.getElementById('dSpec').value,
+                timings: document.getElementById('dTime').value
+            })
+        });
+        load();
+    }
+    async function delDoc(id) {
+        await fetch('/api/admin/doctors/' + id, { method: 'DELETE' });
+        load();
+    }
+    load();
+</script>
+</body>
+</html>
