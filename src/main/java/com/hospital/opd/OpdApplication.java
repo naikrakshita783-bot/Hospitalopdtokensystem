@@ -98,8 +98,6 @@ public class OpdApplication {
     }
 }
 
-// ==================== ENTITIES ====================
-
 @Entity
 @Table(name = "users")
 class User {
@@ -200,8 +198,6 @@ class AppointmentToken {
     public void setDoctor(Doctor doctor) { this.doctor = doctor; }
 }
 
-// ==================== REPOSITORIES ====================
-
 interface UserRepository extends JpaRepository<User, Long> {
     Optional<User> findByEmail(String email);
 }
@@ -216,9 +212,6 @@ interface TokenRepository extends JpaRepository<AppointmentToken, Long> {
     int countByDoctorAndAppointmentDate(Doctor doctor, LocalDate date);
     List<AppointmentToken> findByAppointmentDateAndReminderSentFalse(LocalDate date);
 }
-
-// ==================== NOTIFICATION SERVICE ====================
-
 @Component
 class NotificationService {
     @Autowired(required = false) private JavaMailSender mailSender;
@@ -226,3 +219,150 @@ class NotificationService {
     @Autowired private HospitalSettingRepository settingRepo;
 
     public void sendEmail(String to, String subject, String body) {
+        if (mailSender == null) return;
+        try {
+            SimpleMailMessage msg = new SimpleMailMessage();
+            msg.setTo(to);
+            msg.setSubject(subject);
+            msg.setText(body);
+            mailSender.send(msg);
+        } catch (Exception ignored) {}
+    }
+
+    @Scheduled(fixedRate = 600000)
+    public void sendUpcomingReminders() {
+        ZoneId ist = ZoneId.of("Asia/Kolkata");
+        LocalDate today = LocalDate.now(ist);
+        LocalTime now = LocalTime.now(ist);
+        LocalTime oneHourLater = now.plusHours(1);
+        String hosp = settingRepo.findById(1L).map(HospitalSetting::getHospitalName).orElse("Hospital");
+
+        List<AppointmentToken> tokens = tokenRepo.findByAppointmentDateAndReminderSentFalse(today);
+        for (AppointmentToken token : tokens) {
+            LocalTime apptTime = token.getAppointmentTime();
+            if (apptTime != null && !apptTime.isBefore(now) && !apptTime.isAfter(oneHourLater)) {
+                String patientEmail = token.getPatient().getEmail();
+                String docName = token.getDoctor().getName();
+                String body = "Reminder from " + hosp + ": Your OPD Token #" + token.getTokenNumber()
+                        + " with Dr. " + docName + " is scheduled at " + apptTime + ".";
+                sendEmail(patientEmail, "OPD Appointment Reminder", body);
+                token.setReminderSent(true);
+                tokenRepo.save(token);
+            }
+        }
+    }
+}
+
+@RestController
+@RequestMapping("/api")
+class PublicController {
+    @Autowired private UserRepository userRepo;
+    @Autowired private HospitalSettingRepository settingRepo;
+    @Autowired private PasswordEncoder encoder;
+    @Autowired private NotificationService notificationService;
+
+    @GetMapping("/hospital-info")
+    public ResponseEntity<?> getHospitalInfo() {
+        return ResponseEntity.ok(settingRepo.findById(1L).orElse(new HospitalSetting()));
+    }
+
+    @PostMapping("/signup")
+    public ResponseEntity<?> signup(@RequestBody Map<String, String> req) {
+        String email = req.get("email");
+        if (email == null || userRepo.findByEmail(email).isPresent()) {
+            return ResponseEntity.badRequest().body(Map.of("error", "Email already registered"));
+        }
+        User u = new User();
+        u.setFullName(req.getOrDefault("fullName", "Patient"));
+        u.setEmail(email);
+        u.setMobile(req.getOrDefault("mobile", ""));
+        u.setPassword(encoder.encode(req.get("password")));
+        u.setRole("ROLE_PATIENT");
+        userRepo.save(u);
+
+        notificationService.sendEmail(email, "Welcome to OPD Portal",
+                "Hello " + u.getFullName() + ", your patient account has been created successfully.");
+        return ResponseEntity.ok(Map.of("message", "Registration successful"));
+    }
+}
+
+@RestController
+@RequestMapping("/api/admin")
+class AdminController {
+    @Autowired private DoctorRepository doctorRepo;
+    @Autowired private HospitalSettingRepository settingRepo;
+    @Autowired private TokenRepository tokenRepo;
+
+    @GetMapping("/doctors")
+    public List<Doctor> getDoctors() {
+        return doctorRepo.findAll();
+    }
+
+    @PostMapping("/doctors")
+    public Doctor addDoctor(@RequestBody Doctor doc) {
+        return doctorRepo.save(doc);
+    }
+
+    @DeleteMapping("/doctors/{id}")
+    public ResponseEntity<?> deleteDoctor(@PathVariable Long id) {
+        doctorRepo.deleteById(id);
+        return ResponseEntity.ok(Map.of("message", "Doctor removed"));
+    }
+
+    @PostMapping("/settings")
+    public HospitalSetting updateSettings(@RequestBody HospitalSetting updated) {
+        updated.setId(1L);
+        return settingRepo.save(updated);
+    }
+
+    @GetMapping("/tokens")
+    public List<AppointmentToken> getAllTokens() {
+        return tokenRepo.findAllByOrderByAppointmentDateDescTokenNumberAsc();
+    }
+}
+
+@RestController
+@RequestMapping("/api/patient")
+class PatientController {
+    @Autowired private UserRepository userRepo;
+    @Autowired private DoctorRepository doctorRepo;
+    @Autowired private TokenRepository tokenRepo;
+    @Autowired private NotificationService notificationService;
+
+    @GetMapping("/doctors")
+    public List<Doctor> getDoctors() {
+        return doctorRepo.findAll();
+    }
+
+    @GetMapping("/tokens")
+    public List<AppointmentToken> myTokens(Authentication auth) {
+        User patient = userRepo.findByEmail(auth.getName()).orElseThrow();
+        return tokenRepo.findByPatientOrderByAppointmentDateDesc(patient);
+    }
+
+    @PostMapping("/book")
+    public ResponseEntity<?> bookToken(@RequestBody Map<String, String> req, Authentication auth) {
+        User patient = userRepo.findByEmail(auth.getName()).orElseThrow();
+        Long doctorId = Long.parseLong(req.get("doctorId"));
+        Doctor doctor = doctorRepo.findById(doctorId).orElseThrow();
+
+        LocalDate date = LocalDate.parse(req.get("appointmentDate"));
+        LocalTime time = LocalTime.parse(req.get("appointmentTime"));
+
+        int nextTokenNum = tokenRepo.countByDoctorAndAppointmentDate(doctor, date) + 1;
+
+        AppointmentToken token = new AppointmentToken();
+        token.setTokenNumber(nextTokenNum);
+        token.setAppointmentDate(date);
+        token.setAppointmentTime(time);
+        token.setPatient(patient);
+        token.setDoctor(doctor);
+        tokenRepo.save(token);
+
+        notificationService.sendEmail(patient.getEmail(), "OPD Token Confirmed (#" + nextTokenNum + ")",
+                "Your token #" + nextTokenNum + " with Dr. " + doctor.getName()
+                + " is booked for " + date + " at " + time + ".");
+
+        return ResponseEntity.ok(token);
+    }
+}
