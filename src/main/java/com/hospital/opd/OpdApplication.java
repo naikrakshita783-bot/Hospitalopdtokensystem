@@ -8,7 +8,6 @@ import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.context.annotation.Bean;
 import org.springframework.data.jpa.repository.JpaRepository;
-import org.springframework.http.ResponseEntity;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.scheduling.annotation.EnableScheduling;
@@ -21,8 +20,6 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.stereotype.Component;
-import org.springframework.web.bind.annotation.*;
-import java.security.Principal;
 import java.time.*;
 import java.util.*;
 
@@ -179,3 +176,6 @@ class NotificationService {
         ZoneId ist = ZoneId.of("Asia/Kolkata");
         LocalDate today = LocalDate.now(ist);
         LocalTime now = LocalTime.now(ist);
+        LocalTime oneHourLater = now.plusHours(1);
+        String hosp = settingRepo.findById(1L).map(HospitalSetting::getHospitalName).orElse("Hospital");
+
