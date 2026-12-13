@@ -178,4 +178,5 @@ class NotificationService {
         LocalTime now = LocalTime.now(ist);
         LocalTime oneHourLater = now.plusHours(1);
         String hosp = settingRepo.findById(1L).map(HospitalSetting::getHospitalName).orElse("Hospital");
+    }
 
