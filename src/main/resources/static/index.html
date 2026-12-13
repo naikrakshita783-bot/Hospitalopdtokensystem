@@ -9,7 +9,6 @@
 </head>
 <body class="bg-slate-100 min-h-screen font-sans text-slate-800">
 
-    <!-- AUTHENTICATION SECTION -->
     <div id="authSection" class="min-h-screen flex items-center justify-center p-4">
         <div class="bg-white rounded-2xl shadow-xl w-full max-w-md p-8 border border-slate-200">
             <div class="text-center mb-8">
@@ -27,7 +26,6 @@
 
             <div id="authAlert" class="hidden mb-4 p-3 rounded-lg text-sm font-medium"></div>
 
-            <!-- Login Form -->
             <form id="loginForm" onsubmit="handleLogin(event)" class="space-y-4">
                 <div>
                     <label class="block text-sm font-medium text-slate-700 mb-1">Email Address</label>
@@ -40,7 +38,6 @@
                 <button type="submit" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-semibold py-2.5 rounded-lg shadow transition">Login to Dashboard</button>
             </form>
 
-            <!-- Sign Up Form -->
             <form id="signupForm" onsubmit="handleSignup(event)" class="space-y-4 hidden">
                 <div>
                     <label class="block text-sm font-medium text-slate-700 mb-1">Full Name</label>
@@ -62,8 +59,6 @@
             </form>
         </div>
     </div>
-
-    <!-- DASHBOARD SECTION -->
     <div id="dashboardSection" class="hidden min-h-screen flex flex-col">
         <header class="bg-white border-b border-slate-200 sticky top-0 z-10">
             <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
@@ -96,7 +91,6 @@
                 </button>
             </div>
 
-            <!-- VIEW 1: BOOKING & TOKENS -->
             <div id="bookingView" class="grid grid-cols-1 lg:grid-cols-12 gap-8">
                 <div class="lg:col-span-5">
                     <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-6">
@@ -128,3 +122,409 @@
                                 <input type="text" id="bookingNote" placeholder="e.g., Fever, Routine Checkup" class="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 focus:ring-2 focus:ring-blue-500 focus:outline-none">
                             </div>
                             <button type="submit" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-semibold py-2.5 rounded-lg shadow transition">Generate OPD Token</button>
+                        </form>
+                    </div>
+                </div>
+
+                <div class="lg:col-span-7 space-y-6">
+                    <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-6">
+                        <h2 class="text-lg font-bold text-slate-900 mb-4"><i class="fas fa-user-check text-emerald-600 mr-2"></i>My Active Tokens</h2>
+                        <div id="myTokensList" class="space-y-3"></div>
+                    </div>
+
+                    <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-6">
+                        <h2 class="text-lg font-bold text-slate-900 mb-4"><i class="fas fa-tv text-indigo-600 mr-2"></i>Live Hospital OPD Queue</h2>
+                        <div class="overflow-x-auto">
+                            <table class="w-full text-left border-collapse">
+                                <thead>
+                                    <tr class="border-b border-slate-200 text-xs uppercase text-slate-500">
+                                        <th class="py-3 px-2">Token #</th>
+                                        <th class="py-3 px-2">Doctor & Hospital</th>
+                                        <th class="py-3 px-2">Date & Time</th>
+                                        <th class="py-3 px-2 text-right">Status / Action</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="allQueueTable" class="divide-y divide-slate-100 text-sm"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div id="settingsView" class="hidden grid grid-cols-1 md:grid-cols-2 gap-8">
+                <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-6">
+                    <h2 class="text-lg font-bold text-slate-900 mb-4">Add Hospital</h2>
+                    <form onsubmit="addHospital(event)" class="space-y-4">
+                        <input type="text" id="newHospitalName" required placeholder="Hospital Name" class="w-full px-3.5 py-2.5 rounded-lg border border-slate-300">
+                        <input type="text" id="newHospitalLocation" required placeholder="Location / Branch" class="w-full px-3.5 py-2.5 rounded-lg border border-slate-300">
+                        <button type="submit" class="w-full bg-slate-800 hover:bg-slate-900 text-white font-semibold py-2.5 rounded-lg">+ Add Hospital</button>
+                    </form>
+                    <ul id="hospitalListDisplay" class="mt-4 space-y-2 text-sm"></ul>
+                </div>
+
+                <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-6">
+                    <h2 class="text-lg font-bold text-slate-900 mb-4">Add Doctor</h2>
+                    <form onsubmit="addDoctor(event)" class="space-y-4">
+                        <select id="settingsHospitalSelect" required class="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 bg-white"></select>
+                        <input type="text" id="newDoctorName" required placeholder="Doctor Name" class="w-full px-3.5 py-2.5 rounded-lg border border-slate-300">
+                        <input type="text" id="newDoctorSpec" required placeholder="Specialization" class="w-full px-3.5 py-2.5 rounded-lg border border-slate-300">
+                        <button type="submit" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-semibold py-2.5 rounded-lg">+ Add Doctor</button>
+                    </form>
+                    
+                    <ul id="doctorListDisplay" class="mt-4 space-y-2 text-sm"></ul>
+                </div>
+            </div>
+        </main>
+    </div>
+        <script>
+        let currentUser = JSON.parse(localStorage.getItem('opd_java_user')) || null;
+        let hospitals = [];
+        let doctors = [];
+        let tokens = [];
+
+        window.onload = function() {
+            const now = new Date();
+            const today = now.toISOString().split('T')[0];
+            document.getElementById('bookingDate').setAttribute('min', today);
+            document.getElementById('bookingDate').value = today;
+
+            const future = new Date(now.getTime() + 15 * 60000);
+            document.getElementById('bookingTime').value =
+                future.getHours().toString().padStart(2, '0') + ':' +
+                future.getMinutes().toString().padStart(2, '0');
+
+            if (currentUser) showDashboard();
+            setInterval(() => { if (currentUser) loadAllBackendData(); }, 5000);
+        };
+
+        function switchAuthTab(tab) {
+            const loginBtn = document.getElementById('loginTabBtn');
+            const signupBtn = document.getElementById('signupTabBtn');
+            document.getElementById('authAlert').classList.add('hidden');
+            document.getElementById('loginForm').classList.toggle('hidden', tab !== 'login');
+            document.getElementById('signupForm').classList.toggle('hidden', tab === 'login');
+
+            if (tab === 'login') {
+                loginBtn.className = "w-1/2 pb-3 text-center font-semibold border-b-2 border-blue-600 text-blue-600 transition";
+                signupBtn.className = "w-1/2 pb-3 text-center font-semibold text-slate-400 hover:text-slate-600 transition";
+            } else {
+                signupBtn.className = "w-1/2 pb-3 text-center font-semibold border-b-2 border-emerald-600 text-emerald-600 transition";
+                loginBtn.className = "w-1/2 pb-3 text-center font-semibold text-slate-400 hover:text-slate-600 transition";
+            }
+        }
+
+        function showAuthAlert(msg, isError = true) {
+            const el = document.getElementById('authAlert');
+            el.textContent = msg;
+            el.className = "mb-4 p-3 rounded-lg text-sm font-medium " + (isError ? "bg-red-50 text-red-700 border border-red-200" : "bg-emerald-50 text-emerald-700 border border-emerald-200");
+            el.classList.remove('hidden');
+        }
+
+        async function handleSignup(e) {
+            e.preventDefault();
+            const signedUpEmail = document.getElementById('signupEmail').value.trim();
+            const res = await fetch('/api/signup', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    name: document.getElementById('signupName').value.trim(),
+                    email: signedUpEmail,
+                    mobile: document.getElementById('signupMobile').value.trim(),
+                    password: document.getElementById('signupPassword').value
+                })
+            });
+            const data = await res.json();
+            if (!res.ok) return showAuthAlert(data.error);
+            e.target.reset();
+            switchAuthTab('login');
+            document.getElementById('loginEmail').value = signedUpEmail;
+            showAuthAlert(data.message, false);
+        }
+
+        async function handleLogin(e) {
+            e.preventDefault();
+            const res = await fetch('/api/login', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    email: document.getElementById('loginEmail').value.trim(),
+                    password: document.getElementById('loginPassword').value
+                })
+            });
+            const data = await res.json();
+            if (!res.ok) return showAuthAlert(data.error);
+
+            currentUser = data;
+            localStorage.setItem('opd_java_user', JSON.stringify(currentUser));
+            e.target.reset();
+            showDashboard();
+        }
+
+        function handleLogout() {
+            currentUser = null;
+            localStorage.removeItem('opd_java_user');
+            document.getElementById('authSection').classList.remove('hidden');
+            document.getElementById('dashboardSection').classList.add('hidden');
+        }
+
+        function showDashboard() {
+            document.getElementById('authSection').classList.add('hidden');
+            document.getElementById('dashboardSection').classList.remove('hidden');
+            document.getElementById('navUserName').textContent = currentUser.name;
+            document.getElementById('navUserDetails').textContent = currentUser.email + " • " + currentUser.mobile;
+            loadAllBackendData();
+        }
+
+        function switchDashboardView(view) {
+            const bookingBtn = document.getElementById('tabBookingBtn');
+            const settingsBtn = document.getElementById('tabHospitalSettingsBtn');
+            document.getElementById('bookingView').classList.toggle('hidden', view !== 'booking');
+            document.getElementById('settingsView').classList.toggle('hidden', view !== 'settings');
+
+            if (view === 'booking') {
+                bookingBtn.className = "px-4 py-2 rounded-lg font-medium text-sm bg-blue-600 text-white shadow-sm transition";
+                settingsBtn.className = "px-4 py-2 rounded-lg font-medium text-sm bg-white text-slate-700 hover:bg-slate-50 border border-slate-200 transition";
+            } else {
+                settingsBtn.className = "px-4 py-2 rounded-lg font-medium text-sm bg-blue-600 text-white shadow-sm transition";
+                bookingBtn.className = "px-4 py-2 rounded-lg font-medium text-sm bg-white text-slate-700 hover:bg-slate-50 border border-slate-200 transition";
+            }
+        }
+                    async function loadAllBackendData() {
+            const [hRes, dRes, tRes] = await Promise.all([
+                fetch('/api/hospitals'),
+                fetch('/api/doctors'),
+                fetch('/api/tokens')
+            ]);
+            hospitals = await hRes.json();
+            doctors = await dRes.json();
+            tokens = await tRes.json();
+
+            renderHospitalsAndDoctors();
+            renderTokens();
+        }
+
+        function renderHospitalsAndDoctors() {
+            const s1 = document.getElementById('selectHospital');
+            const s2 = document.getElementById('settingsHospitalSelect');
+            const prev1 = s1.value;
+            const prev2 = s2.value;
+
+            s1.innerHTML = '';
+            s2.innerHTML = '';
+            hospitals.forEach(h => {
+                s1.add(new Option(h.name + " (" + h.location + ")", h.id));
+                s2.add(new Option(h.name + " (" + h.location + ")", h.id));
+            });
+            if (prev1) s1.value = prev1;
+            if (prev2) s2.value = prev2;
+
+            filterDoctorsDropdown();
+
+            const hList = document.getElementById('hospitalListDisplay');
+            hList.innerHTML = '';
+            hospitals.forEach(h => {
+                const li = document.createElement('li');
+                li.className = "p-2.5 bg-slate-50 rounded-lg border border-slate-200";
+                li.textContent = h.name + " — " + h.location;
+                hList.appendChild(li);
+            });
+
+            const dList = document.getElementById('doctorListDisplay');
+            dList.innerHTML = '';
+            doctors.forEach(d => {
+                const li = document.createElement('li');
+                li.className = "p-2.5 bg-slate-50 rounded-lg border border-slate-200";
+                li.textContent = d.name + " — " + d.specialization;
+                dList.appendChild(li);
+            });
+        }
+
+        function filterDoctorsDropdown() {
+            const hospId = parseInt(document.getElementById('selectHospital').value);
+            const docSelect = document.getElementById('selectDoctor');
+            const prevDoc = docSelect.value;
+            const filtered = doctors.filter(d => d.hospitalId === hospId);
+
+            docSelect.innerHTML = '';
+            if (filtered.length === 0) {
+                docSelect.add(new Option("No doctors in this hospital", ""));
+            } else {
+                filtered.forEach(d => docSelect.add(new Option(d.name + " — " + d.specialization, d.id)));
+                if (prevDoc && filtered.some(d => d.id == prevDoc)) docSelect.value = prevDoc;
+            }
+        }
+
+        async function addHospital(e) {
+            e.preventDefault();
+            await fetch('/api/hospitals', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    name: document.getElementById('newHospitalName').value.trim(),
+                    location: document.getElementById('newHospitalLocation').value.trim()
+                })
+            });
+            e.target.reset();
+            loadAllBackendData();
+        }
+
+        async function addDoctor(e) {
+            e.preventDefault();
+            await fetch('/api/doctors', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    hospitalId: parseInt(document.getElementById('settingsHospitalSelect').value),
+                    name: document.getElementById('newDoctorName').value.trim(),
+                    specialization: document.getElementById('newDoctorSpec').value.trim()
+                })
+            });
+            e.target.reset();
+            loadAllBackendData();
+        }
+
+        async function bookAppointment(e) {
+            e.preventDefault();
+            const hospId = parseInt(document.getElementById('selectHospital').value);
+            const docId = parseInt(document.getElementById('selectDoctor').value);
+            if (!docId) return alert("Please add or select a doctor first.");
+
+            const hosp = hospitals.find(h => h.id === hospId);
+            const doc = doctors.find(d => d.id === docId);
+
+            const res = await fetch('/api/tokens', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    userId: currentUser.id,
+                    patientName: currentUser.name,
+                    hospitalName: hosp.name,
+                    doctorName: doc.name,
+                    doctorSpec: doc.specialization,
+                    appointmentDate: document.getElementById('bookingDate').value,
+                    appointmentTime: document.getElementById('bookingTime').value,
+                    note: document.getElementById('bookingNote').value.trim() || 'General'
+                })
+            });
+
+            const data = await res.json();
+            if (!res.ok) return alert(data.error);
+
+            document.getElementById('bookingNote').value = '';
+            loadAllBackendData();
+        }
+
+        async function cancelMyToken(tokenId) {
+            if (!confirm("Cancel your upcoming OPD token?")) return;
+            const res = await fetch('/api/tokens/' + tokenId + '?userId=' + currentUser.id, { method: 'DELETE' });
+            const data = await res.json();
+            if (!res.ok) alert(data.error);
+            loadAllBackendData();
+        }
+                    function renderTokens() {
+            const now = Date.now();
+            const myTokens = tokens.filter(t => t.userId === currentUser.id);
+            const myListEl = document.getElementById('myTokensList');
+            myListEl.innerHTML = '';
+
+            if (myTokens.length === 0) {
+                const p = document.createElement('p');
+                p.className = 'text-sm text-slate-400';
+                p.textContent = 'No active tokens booked.';
+                myListEl.appendChild(p);
+            } else {
+                myTokens.forEach(t => {
+                    const startMs = new Date(t.appointmentDate + 'T' + t.appointmentTime + ':00').getTime();
+                    const isBefore = now < startMs;
+                    const card = document.createElement('div');
+                    card.className = 'p-4 rounded-xl border border-blue-200 bg-blue-50/40 flex justify-between items-center';
+
+                    const left = document.createElement('div');
+                    const badge = document.createElement('span');
+                    badge.className = 'bg-blue-600 text-white text-xs font-bold px-2.5 py-1 rounded-md';
+                    badge.textContent = t.tokenNumber;
+
+                    const docTitle = document.createElement('span');
+                    docTitle.className = 'font-bold ml-2';
+                    docTitle.textContent = t.doctorName;
+
+                    const details = document.createElement('p');
+                    details.className = 'text-xs text-slate-600 mt-1';
+                    details.textContent = t.hospitalName + ' • ' + t.appointmentDate + ' at ' + t.appointmentTime;
+                    left.append(badge, docTitle, details);
+
+                    const right = document.createElement('div');
+                    if (isBefore) {
+                        const btn = document.createElement('button');
+                        btn.className = 'bg-red-50 hover:bg-red-600 text-red-600 hover:text-white border border-red-200 px-3 py-1.5 rounded-lg text-xs font-semibold transition';
+                        btn.textContent = 'Cancel Token';
+                        btn.onclick = () => cancelMyToken(t.id);
+                        right.appendChild(btn);
+                    } else {
+                        const status = document.createElement('span');
+                        status.className = 'text-xs font-semibold text-emerald-700 bg-emerald-100 px-2.5 py-1 rounded';
+                        status.textContent = 'In Consultation';
+                        right.appendChild(status);
+                    }
+                    card.append(left, right);
+                    myListEl.appendChild(card);
+                });
+            }
+
+            const queueEl = document.getElementById('allQueueTable');
+            queueEl.innerHTML = '';
+
+            if (tokens.length === 0) {
+                const tr = document.createElement('tr');
+                const td = document.createElement('td');
+                td.colSpan = 4;
+                td.className = 'py-4 text-center text-slate-400';
+                td.textContent = 'Queue is empty.';
+                tr.appendChild(td);
+                queueEl.appendChild(tr);
+            } else {
+                tokens.forEach(t => {
+                    const isOwner = t.userId === currentUser.id;
+                    const startMs = new Date(t.appointmentDate + 'T' + t.appointmentTime + ':00').getTime();
+                    const isBefore = now < startMs;
+                    const tr = document.createElement('tr');
+
+                    const td1 = document.createElement('td');
+                    td1.className = 'py-3 px-2 font-bold text-blue-700';
+                    td1.textContent = t.tokenNumber + (isOwner ? ' (YOU)' : '');
+
+                    const td2 = document.createElement('td');
+                    td2.className = 'py-3 px-2';
+                    td2.textContent = t.doctorName + ' (' + t.hospitalName + ')';
+
+                    const td3 = document.createElement('td');
+                    td3.className = 'py-3 px-2';
+                    td3.textContent = t.appointmentDate + ' ' + t.appointmentTime;
+
+                    const td4 = document.createElement('td');
+                    td4.className = 'py-3 px-2 text-right';
+
+                    if (isOwner && isBefore) {
+                        const delBtn = document.createElement('button');
+                        delBtn.className = 'text-red-600 hover:underline text-xs font-semibold';
+                        delBtn.textContent = 'Delete';
+                        delBtn.onclick = () => cancelMyToken(t.id);
+                        td4.appendChild(delBtn);
+                    } else {
+                        const span = document.createElement('span');
+                        span.className = 'text-xs text-slate-400';
+                        span.textContent = isBefore ? 'Protected' : 'In Consultation';
+                        td4.appendChild(span);
+                    }
+
+                    tr.append(td1, td2, td3, td4);
+                    queueEl.appendChild(tr);
+                });
+            }
+        }
+    </script>
+</body>
+</html>
+
+
+
